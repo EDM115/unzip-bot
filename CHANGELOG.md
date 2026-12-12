@@ -11,15 +11,25 @@ You will find here all the changes made with each version, in antichronological 
 
 ---
 
+### v8.0.0
+*indev*
+
+---
+
 ## v7
 
 <details>
 <summary>Click to expand</summary>
 
-### v8.0.0
-*indev*
-
----
+### v7.4.1
+- :warning: **Security fix** for [GHSA-wvf6-7w7w-mf27 / CVE-2026-XXXXX](https://github.com/EDM115/unzip-bot/security/advisories/GHSA-wvf6-7w7w-mf27). The ✏️ rename action could overwrite or delete files outside your download folder, and a failed upload could recursively delete a directory the bot had permission to modify.
+  - The bot now asks for the new name before downloading the file. It rejects paths, empty names and control characters, then saves the file directly under the validated name in a fresh folder.
+  - Failed uploads no longer delete whole directories. Thumbnail changes and renames clean up only the folder created for that task.
+  - Split files stay in the task folder, so a file name matching a directory name can no longer make the bot collect other users' files
+- Fix renaming files from URLs and Telegram links, including ZIP links that support partial downloads
+- Replace `pykeyboard` with Pyrofork's built-in inline keyboards. Installing `pykeyboard` also installed Pyrogram and TgCrypto, which could overwrite Pyrofork and PyTgCrypto files and prevent the bot from starting
+  - If you're reusing a Python environment from v7.4.0, run `uv sync --locked --reinstall-package pyrofork --reinstall-package pytgcrypto` once to restore the shared files. Docker builds already start from a fresh environment
+- Updated dependencies (dnspython, Pea, unarc)
 
 ### v7.4.0
 - :warning: **Security fix** : The bot is no longer vulnerable to user attacks (part 2), see [GHSA-pqqc-x349-q6f2 / CVE-2026-XXXXX](https://github.com/EDM115/unzip-bot/security/advisories/GHSA-pqqc-x349-q6f2) for more info

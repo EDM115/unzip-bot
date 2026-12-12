@@ -1,5 +1,5 @@
 ARG UNARC_BUILD_PLATFORM=linux/386
-FROM --platform=${UNARC_BUILD_PLATFORM} alpine:3.24 AS unarc-build
+FROM --platform=${UNARC_BUILD_PLATFORM} alpine:3.25 AS unarc-build
 
 RUN apk add --no-cache curl g++ make && \
     curl -Lsf -o /tmp/unarc-src.tar.gz https://github.com/xredor/unarc/archive/adc333d6cdd76d72da254cc80d766fbbcc683c95.tar.gz && \
@@ -34,25 +34,25 @@ RUN uv sync --no-cache --locked && \
     | xargs -I {} curl -Lsf {} -o /tmp/unrar && \
     install -v -m755 /tmp/unrar /usr/local/bin
 
-RUN curl -Lsf -o /tmp/lazarus.tar.gz 'https://download.lazarus-ide.org/Lazarus%20Zip%20_%20GZip/Lazarus%204.4/lazarus-4.4-0.tar.gz' && \
-    echo '190edc7b7a7b18430502c964a45dfdf5418ff16bbcad5c04423b33a09d22cc06  /tmp/lazarus.tar.gz' | sha256sum -c - && \
-    curl -Lsf -o /tmp/peazip-src.zip https://github.com/peazip/PeaZip/releases/download/11.4.0/peazip-11.4.0.src.zip && \
-    echo 'd406cd13ef02908ad47af085dffed10dc0591b6214c06088df5849e384e325e0  /tmp/peazip-src.zip' | sha256sum -c - && \
+RUN curl -Lsf -o /tmp/lazarus.tar.gz 'https://download.lazarus-ide.org/Lazarus%20Zip%20_%20GZip/Lazarus%204.8/lazarus-4.8-0.tar.gz' && \
+    echo '6b4c9ec94fe79fe4e58027dd7bf10d9b6c35c9cb2f91db5930b7580b4a201a99  /tmp/lazarus.tar.gz' | sha256sum -c - && \
+    curl -Lsf -o /tmp/peazip-src.zip https://github.com/peazip/PeaZip/releases/download/11.5.0/peazip-11.5.0.src.zip && \
+    echo 'cfb5dbbfdcd6aa74fe0c10ea449fd7baf7485638713cafb10c25bf48a809f33d  /tmp/peazip-src.zip' | sha256sum -c - && \
     mkdir /tmp/pea-build && \
     tar -xzf /tmp/lazarus.tar.gz -C /tmp/pea-build && \
     unzip -q /tmp/peazip-src.zip -d /tmp/pea-build && \
     make -C /tmp/pea-build/lazarus lazbuild > /tmp/lazbuild.log 2>&1 || { tail -n 40 /tmp/lazbuild.log; exit 1; }
 
-RUN /tmp/pea-build/lazarus/lazbuild --lazarusdir=/tmp/pea-build/lazarus --add-package /tmp/pea-build/peazip-11.4.0.src/dev/metadarkstyle/metadarkstyle.lpk > /tmp/pea-package.log 2>&1 || { tail -n 40 /tmp/pea-package.log; exit 1; }; \
-    /tmp/pea-build/lazarus/lazbuild --lazarusdir=/tmp/pea-build/lazarus --widgetset=gtk2 /tmp/pea-build/peazip-11.4.0.src/dev/project_pea.lpi > /tmp/pea-build.log 2>&1 || { tail -n 40 /tmp/pea-build.log; exit 1; }; \
-    install -m 755 /tmp/pea-build/peazip-11.4.0.src/dev/pea /usr/local/bin/pea
+RUN /tmp/pea-build/lazarus/lazbuild --lazarusdir=/tmp/pea-build/lazarus --add-package /tmp/pea-build/peazip-11.5.0.src/dev/metadarkstyle/metadarkstyle.lpk > /tmp/pea-package.log 2>&1 || { tail -n 40 /tmp/pea-package.log; exit 1; }; \
+    /tmp/pea-build/lazarus/lazbuild --lazarusdir=/tmp/pea-build/lazarus --widgetset=gtk2 /tmp/pea-build/peazip-11.5.0.src/dev/project_pea.lpi > /tmp/pea-build.log 2>&1 || { tail -n 40 /tmp/pea-build.log; exit 1; }; \
+    install -m 755 /tmp/pea-build/peazip-11.5.0.src/dev/pea /usr/local/bin/pea
 
 FROM python:3.12-alpine
 
 ARG TARGETARCH
 
 ENV UV_INSTALL_DIR="/uv"
-ARG VERSION="7.4.0"
+ARG VERSION="7.4.1"
 
 LABEL org.opencontainers.image.authors="EDM115 <unzip@edm115.dev>"
 LABEL org.opencontainers.image.base.name="python:3.12-alpine"

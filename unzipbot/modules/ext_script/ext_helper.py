@@ -5,8 +5,7 @@ from asyncio import create_subprocess_shell, subprocess
 from shlex import join, quote
 from tempfile import TemporaryDirectory
 
-from pykeyboard import InlineKeyboard
-from pyrogram.types import InlineKeyboardButton
+from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from config import Config
 from unzipbot import LOGGER
@@ -248,7 +247,6 @@ async def merge_files(iinput, ooutput, file_type, password=None):
 # Make keyboard
 async def make_keyboard(paths, user_id, chat_id, unziphttp, rzfile=None):
     num = 0
-    i_kbd = InlineKeyboard(row_width=1)
     data = []
 
     if unziphttp:
@@ -298,13 +296,10 @@ async def make_keyboard(paths, user_id, chat_id, unziphttp, rzfile=None):
 
         num += 1
 
-    i_kbd.add(*data)
-
-    return i_kbd
+    return InlineKeyboardMarkup(inline_keyboard=[[button] for button in data])
 
 
 async def make_keyboard_empty(user_id, chat_id, unziphttp, rzfile=None):
-    i_kbd = InlineKeyboard(row_width=2)
     data = []
 
     if unziphttp:
@@ -329,6 +324,4 @@ async def make_keyboard_empty(user_id, chat_id, unziphttp, rzfile=None):
         )
     )
 
-    i_kbd.add(*data)
-
-    return i_kbd
+    return InlineKeyboardMarkup(inline_keyboard=[data])
