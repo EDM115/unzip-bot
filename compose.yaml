@@ -1,5 +1,6 @@
 services:
   unzip-bot:
+    container_name: unzipbot-prod
     build: .
     image: edm115/unzip-bot:local
     platform: linux/amd64
