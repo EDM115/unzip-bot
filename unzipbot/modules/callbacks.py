@@ -8,6 +8,7 @@ import unicodedata
 from email.parser import Parser
 from email.policy import default
 from fnmatch import fnmatch
+from tempfile import mkdtemp
 from time import time
 from urllib.parse import unquote, urlsplit
 from uuid import uuid4
@@ -191,7 +192,31 @@ def safe_download_name(name):
         return ""
     name = unquote(name).replace("\\", "/").rsplit("/", 1)[-1]
     name = "".join(char for char in name if unicodedata.category(char) != "Cc")
-    return name if name not in ("", ".", "..") else ""
+    return name if name not in ("", ".", "..") and os.path.basename(name) == name else ""
+
+
+async def prepare_download_path(unzip_bot, query, download_path, filename, mode):
+    user_id = query.from_user.id
+    if mode == "thumbrename":
+        reply = await unzip_bot.ask(
+            chat_id=user_id,
+            text=messages.get(file="callbacks", key="GIVE_NEW_NAME", user_id=user_id, extra_args=filename),
+        )
+        filename = safe_download_name(reply.text)
+        if not filename.strip() or filename != reply.text:
+            await del_ongoing_task(user_id)
+            await query.message.edit(text=messages.get(file="callbacks", key="INVALID_FILENAME", user_id=user_id))
+            return None
+
+    # Create a fresh workspace so neither the directory nor the filename can be an existing symlink
+    try:
+        os.makedirs(name=download_path)
+    except FileExistsError:
+        await del_ongoing_task(user_id)
+        await query.message.edit(text=messages.get(file="commands", key="PROCESS_RUNNING", user_id=user_id))
+        return None
+
+    return os.path.join(download_path, filename)
 
 
 async def download(url, path):
@@ -853,6 +878,8 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
         ext_files_dir = f"{download_path}/extracted"
         r_message = query.message.reply_to_message
         split_data = query.data.split("|")
+        is_thumbnail = len(split_data) > 2 and split_data[2] in ("thumb", "thumbrename")
+        archive = None
 
         try:
             await query.message.edit(
@@ -942,19 +969,12 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                                 text=f"Content-Disposition: {content_disposition}"
                             )
                             real_filename = headers.get_filename()
-                        rfnamebro = safe_download_name(real_filename) or safe_download_name(urlsplit(url).path)
+                        fname = safe_download_name(real_filename) or safe_download_name(urlsplit(url).path) or "download"
 
                         if unzip_resp.status == 200:
-                            os.makedirs(name=download_path, exist_ok=True)
-                            s_time = time()
+                            fext = fname.rsplit(sep=".", maxsplit=1)[-1].casefold() if "." in fname else ""
 
-                            archive = os.path.join(download_path, rfnamebro or "download")
-                            fext = rfnamebro.rsplit(sep=".", maxsplit=1)[-1].casefold() if "." in rfnamebro else ""
-
-                            if (
-                                split_data[2] not in ["thumb", "thumbrename"]
-                                and fext not in extentions_list["archive"]
-                            ):
+                            if not is_thumbnail and fext not in extentions_list["archive"]:
                                 await del_ongoing_task(user_id)
                                 await query.message.edit(
                                     text=messages.get(
@@ -964,15 +984,13 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                                     )
                                 )
 
-                                try:
-                                    shutil.rmtree(
-                                        f"{Config.DOWNLOAD_LOCATION}/{user_id}"
-                                    )
-                                except:
-                                    pass
-
                                 return
 
+                            archive = await prepare_download_path(unzip_bot, query, download_path, fname, split_data[2])
+                            if archive is None:
+                                return
+
+                            s_time = time()
                             await answer_query(
                                 query=query,
                                 message_text=messages.get(
@@ -983,6 +1001,7 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
 
                             if (
                                 fext == "zip"
+                                and not is_thumbnail
                                 and "accept-ranges" in unzip_resp.headers
                                 and "content-length" in unzip_resp.headers
                             ):
@@ -1118,14 +1137,9 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                                 )
                             )
 
-                            try:
-                                shutil.rmtree(f"{Config.DOWNLOAD_LOCATION}/{user_id}")
-                            except:
-                                pass
-
                             return
 
-            elif split_data[1] == "tg_file":
+            if split_data[1] == "tg_file":
                 if r_message.document is None:
                     await del_ongoing_task(user_id)
                     await query.message.edit(
@@ -1137,7 +1151,6 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                     return
 
                 fname = safe_download_name(r_message.document.file_name) or "download"
-                rfnamebro = fname
                 archive_msg = await r_message.forward(chat_id=Config.LOGS_CHANNEL)
                 await log_msg.edit(
                     text=messages.get(
@@ -1151,7 +1164,7 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                     )
                 )
 
-                if split_data[2] not in ["thumb", "thumbrename"]:
+                if not is_thumbnail:
                     fext = fname.split(sep=".")[-1].casefold()
 
                     if (
@@ -1187,12 +1200,13 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
 
                         return
 
-                os.makedirs(name=download_path, exist_ok=True)
+                archive = await prepare_download_path(unzip_bot, query, download_path, fname, split_data[2])
+                if archive is None:
+                    return
+
                 s_time = time()
-                location = os.path.join(download_path, fname)
-                # LOGGER.info("location: %s", location)
-                archive = await r_message.download(
-                    file_name=location,
+                await r_message.download(
+                    file_name=archive,
                     progress=progress_for_pyrogram,
                     progress_args=(
                         messages.get(file="callbacks", key="TRY_DL", user_id=uid),
@@ -1202,7 +1216,7 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                     ),
                 )
                 e_time = time()
-            else:
+            elif split_data[1] != "url":
                 await del_ongoing_task(user_id)
                 await answer_query(
                     query=query,
@@ -1215,51 +1229,18 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
 
                 return
 
-            if split_data[2].startswith("thumb"):
-                await query.message.edit(
-                    text=messages.get(file="callbacks", key="PROCESSING2", user_id=uid)
-                )
-                archive_name = location.split("/")[-1]
+            if is_thumbnail:
+                if split_data[1] == "tg_file":
+                    await query.message.edit(text=messages.get(file="callbacks", key="PROCESSING2", user_id=uid))
+                fsize = await get_size(archive)
 
-                if "rename" in split_data[2]:
-                    newname = await unzip_bot.ask(
-                        chat_id=user_id,
-                        text=messages.get(
-                            file="callbacks",
-                            key="GIVE_NEW_NAME",
-                            user_id=uid,
-                            extra_args=rfnamebro,
-                        ),
-                    )
-                    renamed = location.replace(archive_name, newname.text)
-                else:
-                    renamed = location.replace(archive_name, rfnamebro)
-
-                try:
-                    shutil.move(src=location, dst=renamed)
-                except OSError as e:
-                    await del_ongoing_task(user_id)
-                    # LOGGER.error(msg=e)
+                if fsize <= Config.TG_MAX_SIZE:
+                    await send_file(unzip_bot=unzip_bot, c_id=user_id, doc_f=archive, query=query)
+                    await query.message.delete()
 
                     return
 
-                newfname = renamed.split(sep="/")[-1]
-                fsize = await get_size(renamed)
-
-                if fsize <= Config.TG_MAX_SIZE:
-                    await send_file(
-                        unzip_bot=unzip_bot,
-                        c_id=user_id,
-                        doc_f=renamed,
-                        query=query,
-                        full_path=renamed,
-                        split=False,
-                    )
-                    await query.message.delete()
-                    await del_ongoing_task(user_id)
-
-                    return shutil.rmtree(f"{Config.DOWNLOAD_LOCATION}/{user_id}")
-
+                newfname = os.path.basename(archive)
                 await query.message.edit(
                     text=messages.get(
                         file="callbacks",
@@ -1268,20 +1249,13 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                         extra_args=newfname,
                     )
                 )
-                splitdir = f"{Config.DOWNLOAD_LOCATION}/split/{user_id}"
-                os.makedirs(name=splitdir, exist_ok=True)
-                ooutput = f"{splitdir}/{newfname}"
+                splitdir = mkdtemp(dir=download_path)
+                ooutput = os.path.join(splitdir, newfname)
                 splitfiles = await split_files(
-                    iinput=renamed, ooutput=ooutput, size=Config.TG_MAX_SIZE
+                    iinput=archive, ooutput=ooutput, size=Config.TG_MAX_SIZE
                 )
 
                 if not splitfiles:
-                    try:
-                        shutil.rmtree(splitdir)
-                    except:
-                        pass
-
-                    await del_ongoing_task(user_id)
                     await query.message.edit(
                         text=messages.get(
                             file="callbacks", key="ERR_SPLIT", user_id=uid
@@ -1298,26 +1272,9 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                         extra_args=newfname,
                     )
                 )
-                async_splitfiles = async_generator(splitfiles)
-
-                async for file in async_splitfiles:
-                    sent_files += 1
-                    await send_file(
-                        unzip_bot=unzip_bot,
-                        c_id=user_id,
-                        doc_f=file,
-                        query=query,
-                        full_path=splitdir,
-                        split=True,
-                    )
-
-                try:
-                    shutil.rmtree(splitdir)
-                    shutil.rmtree(renamed.replace(newfname, ""))
-                except:
-                    pass
-
-                await del_ongoing_task(user_id)
+                for file in splitfiles:
+                    if not await send_file(unzip_bot=unzip_bot, c_id=user_id, doc_f=file, query=query):
+                        return
 
                 try:
                     await unzip_bot.send_message(
@@ -1567,7 +1524,8 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                         return
 
         except Exception as e:
-            await del_ongoing_task(user_id)
+            if not is_thumbnail or archive is None:
+                await del_ongoing_task(user_id)
 
             try:
                 try:
@@ -1587,7 +1545,8 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                 await archive_msg.reply(
                     messages.get(file="callbacks", key="ERROR_TXT", extra_args=e)
                 )
-                shutil.rmtree(ext_files_dir)
+                if not is_thumbnail and archive is not None:
+                    shutil.rmtree(ext_files_dir)
 
                 try:
                     await ClientSession().close()
@@ -1598,6 +1557,10 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
             except Exception as err:
                 # LOGGER.error(msg=err)
                 await archive_msg.reply(err)
+        finally:
+            if is_thumbnail and archive is not None:
+                shutil.rmtree(download_path, ignore_errors=True)
+                await del_ongoing_task(user_id)
 
     elif query.data.startswith("ext_f"):
         # LOGGER.info(msg=query.data)
@@ -1668,8 +1631,6 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                 c_id=spl_data[2],
                 doc_f=file,
                 query=query,
-                full_path=user_root,
-                split=False,
             )
         else:
             split = True
@@ -1721,8 +1682,6 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                     c_id=user_id,
                     doc_f=s_file,
                     query=query,
-                    full_path=splitdir,
-                    split=True,
                 )
 
             try:
@@ -1884,8 +1843,6 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                     c_id=spl_data[2],
                     doc_f=file,
                     query=query,
-                    full_path=user_root,
-                    split=False,
                 )
             else:
                 split = True
@@ -1938,8 +1895,6 @@ async def unzip_cb(unzip_bot: Client, query: CallbackQuery):
                         c_id=user_id,
                         doc_f=s_file,
                         query=query,
-                        full_path=splitdir,
-                        split=True,
                     )
 
                 try:

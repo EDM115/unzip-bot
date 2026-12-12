@@ -224,10 +224,7 @@ async def split_files(iinput, ooutput, size):
         f"-v{size}b",
     ]
     await run_shell_cmds(" ".join(cmd))
-    spdir = ooutput.replace("/" + ooutput.split("/")[-1], "")
-    files = await get_files(spdir)
-
-    return files
+    return await get_files(os.path.dirname(ooutput))
 
 
 # Merge files

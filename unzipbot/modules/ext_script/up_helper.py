@@ -41,7 +41,7 @@ async def get_size(doc_f):
 
 
 # Send file to a user
-async def send_file(unzip_bot, c_id, doc_f, query, full_path, split):
+async def send_file(unzip_bot, c_id, doc_f, query):
     fsize = await get_size(doc_f)
 
     if fsize in (-1, 0):  # File not found or empty
@@ -58,7 +58,7 @@ async def send_file(unzip_bot, c_id, doc_f, query, full_path, split):
         except:
             pass
 
-        return
+        return False
 
     try:
         ul_mode = await get_upload_mode(c_id)
@@ -383,16 +383,10 @@ async def send_file(unzip_bot, c_id, doc_f, query, full_path, split):
             await upmsg.delete()
 
         os.remove(path=doc_f)
+        return True
     except (FloodWait, FloodPremiumWait) as f:
         await asyncio.sleep(f.value)
-        await send_file(
-            unzip_bot=unzip_bot,
-            c_id=c_id,
-            doc_f=doc_f,
-            query=query,
-            full_path=full_path,
-            split=split,
-        )
+        return await send_file(unzip_bot=unzip_bot, c_id=c_id, doc_f=doc_f, query=query)
     except FileNotFoundError:
         try:
             await unzipbot_client.send_message(
@@ -407,10 +401,15 @@ async def send_file(unzip_bot, c_id, doc_f, query, full_path, split):
         except:
             pass
 
-        return
-    except BaseException as e:
-        # LOGGER.error(msg=e)
-        shutil.rmtree(full_path)
+        return False
+    except Exception:
+        LOGGER.exception("Failed to upload file")
+        await answer_query(
+            query=query,
+            message_text=messages.get(file="up_helper", key="UPLOAD_FAILED", user_id=c_id, extra_args=os.path.basename(doc_f)),
+            answer_only=True,
+        )
+        return False
 
 
 async def forward_file(message, cid):

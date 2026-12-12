@@ -48,9 +48,10 @@
     "ext_ok_txt": "**Extraction successful ✅**\n\n**Extraction time :** `{}`\n**Status :** Processing the extracted files… Please wait",
     "fatal_error": "Fatal error : incorrect archive format",
     "give_archive": "Give me an archive to extract 😐",
-    "give_new_name": "Current file name : `{}`\n\nPlease send the new file name (**--INCLUDE THE FILE EXTENTION !--**)",
+    "give_new_name": "Current file name : `{}`\n\nPlease send the new file name with its extension, without a folder path",
     "help_txt": "**• How to extract 🤔**\n\t\t\t\t**1)** Send the file or link that you want to extract\n\t\t\t\t**2)** Click on extract button (If you sent a link use `🔗` button. If it's a file just use `🗂️` button)\n\n**• How to change upload mode 🤔**\n\t\t\t\tSend **/mode**\n**Note :**\n\t\t\t\t**1.** If your archive is password protected select `🔐` button\n\t\t\t\t**2.** Please don't send corrupted files ! If you sent one by mistake just send **/clean**\n\t\t\t\t**3.** If your archive have +95 files in it then bot can't show all of extracted files to select from (yet). So in that case if you can't see your file in the buttons just click on `Upload all 📤` button. It will send all extracted files to you !\n\n**• Got an error ?**\n\t\t\t\tVisit edm115.dev/unzip#help\n\n**• I wanna have help 🥺**\n\t\t\t\tPM me at **@EDM115** or join the chat **@EDM115_chat**",
     "how_many_uploaded": "`{}` file(s) have been extracted from that archive",
+    "invalid_filename": "Invalid file name. Please try again with just a file name and its extension, without a folder path",
     "invalid_url": "That's not a valid url 💀",
     "its_split": "This file is split\nUse the **/merge** command",
     "log_txt": "**Extract log 📝**\n\n**User ID :** `{}`\n**File name :** `{}`\n**File size :** `{}`",
@@ -220,6 +221,7 @@
     "log_caption": "**The file : ** `{}`\n\nhas been saved from the URL\n\n`{}`",
     "processing2": "`Processing… ⏳`",
     "too_large": "The URL file is too large to send on Telegram 😥",
-    "try_up": "**Uploading {}… Please wait**\n\n"
+    "try_up": "**Uploading {}… Please wait**\n\n",
+    "upload_failed": "I couldn't upload {}, please try again"
   }
 }
